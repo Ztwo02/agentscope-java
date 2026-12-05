@@ -18,13 +18,17 @@ package io.agentscope.harness.agent.memory.session;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.message.URLSource;
@@ -70,6 +74,61 @@ class SessionTranscriptWriterTest {
         SessionTree tree = new SessionTree(context, workspace, null);
         tree.load();
         assertEquals(3, tree.getMessageEntries().size());
+    }
+
+    @Test
+    void appendMessages_preservesThinkingAndAnswerBoundariesInJsonl() throws Exception {
+        RuntimeContext rc = RuntimeContext.builder().sessionId("mixed").build();
+        Msg mixed =
+                Msg.builder()
+                        .id("mixed-message")
+                        .role(MsgRole.ASSISTANT)
+                        .content(
+                                ThinkingBlock.builder().thinking("first\nsecond").build(),
+                                TextBlock.builder().text("final").build(),
+                                TextBlock.builder().text(" ").build(),
+                                ThinkingBlock.builder().thinking("last").build())
+                        .build();
+        try (WorkspaceManager wm = new WorkspaceManager(workspace)) {
+            new SessionTranscriptWriter(wm)
+                    .appendMessages(
+                            rc,
+                            List.of(text("plain", MsgRole.USER, "question"), mixed),
+                            "agent-a",
+                            "mixed");
+        }
+
+        Path log = workspace.resolve("agents/agent-a/sessions/mixed.jsonl");
+        List<String> lines = Files.readAllLines(log);
+        assertEquals(
+                lines,
+                Files.readAllLines(workspace.resolve("agents/agent-a/sessions/mixed.log.jsonl")));
+        ObjectMapper mapper = new ObjectMapper();
+        assertEquals(2, lines.size());
+        assertFalse(mapper.readTree(lines.get(0)).has("contentBlocks"));
+        JsonNode entry = mapper.readTree(lines.get(1));
+        assertEquals("mixed-message", entry.path("id").asText());
+        assertEquals("plain", entry.path("parentId").asText());
+        assertEquals("first\nsecond\nfinal\nlast", entry.path("content").asText());
+        assertEquals(
+                mapper.readTree(
+                        """
+                        [{"type":"thinking","text":"first\\nsecond"},
+                         {"type":"text","text":"final"},
+                         {"type":"thinking","text":"last"}]
+                        """),
+                entry.path("contentBlocks"));
+        SessionTree tree = new SessionTree(log, workspace, null);
+        tree.load();
+        List<SessionEntry.MessageEntry> messages = tree.getMessageEntries();
+        assertEquals(2, messages.size());
+        assertNull(messages.get(0).getContentBlocks());
+        assertEquals(
+                List.of(
+                        new SessionEntry.TranscriptTextBlock("thinking", "first\nsecond"),
+                        new SessionEntry.TranscriptTextBlock("text", "final"),
+                        new SessionEntry.TranscriptTextBlock("thinking", "last")),
+                messages.get(1).getContentBlocks());
     }
 
     @Test

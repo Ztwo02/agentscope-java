@@ -57,6 +57,8 @@ Three layers exist; the framework moves data between them automatically.
 - **Cross-call state** — auto-saved at the end of every `call()` and auto-loaded on the next: the `AgentState` runtime snapshot in the configured `AgentStateStore` (default `~/.agentscope/state/<agentId>/`, addressed by `(userId, sessionId)`), the never-compacted full conversation log under `sessions/<sessionId>.log.jsonl`, subtask records, and sandbox metadata.
 - **Long-term memory** — accumulated across sessions: `memory/YYYY-MM-DD.md` is append-only, periodically merged into `MEMORY.md` by a throttled background job; `MEMORY.md` is injected into the system prompt every reasoning step.
 
+New transcript entries that contain thinking text retain the existing flat `content` and add an optional ordered `contentBlocks` array. Each part has a `type` (`thinking` or `text`) and `text`. Older entries remain readable; they do not contain enough information to reconstruct these boundaries.
+
 Three invariants worth remembering:
 
 - The system prompt is rebuilt every reasoning step, so edits to `AGENTS.md` or `MEMORY.md` take effect immediately — no restart.

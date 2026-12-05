@@ -91,6 +91,8 @@ public abstract sealed class SessionEntry
         /** Present for placeholder / non-text messages so "happened" is still recorded. */
         private final List<String> blockTypes;
 
+        private final List<TranscriptTextBlock> contentBlocks;
+
         @JsonCreator
         public MessageEntry(
                 @JsonProperty("id") String id,
@@ -99,12 +101,25 @@ public abstract sealed class SessionEntry
                 @JsonProperty("role") String role,
                 @JsonProperty("content") String content,
                 @JsonProperty("toolCallId") String toolCallId,
-                @JsonProperty("blockTypes") List<String> blockTypes) {
+                @JsonProperty("blockTypes") List<String> blockTypes,
+                @JsonProperty("contentBlocks") List<TranscriptTextBlock> contentBlocks) {
             super(id, parentId, timestamp);
             this.role = role;
             this.content = content;
             this.toolCallId = toolCallId;
             this.blockTypes = blockTypes;
+            this.contentBlocks = contentBlocks == null ? null : List.copyOf(contentBlocks);
+        }
+
+        public MessageEntry(
+                String id,
+                String parentId,
+                Instant timestamp,
+                String role,
+                String content,
+                String toolCallId,
+                List<String> blockTypes) {
+            this(id, parentId, timestamp, role, content, toolCallId, blockTypes, null);
         }
 
         public MessageEntry(
@@ -136,7 +151,15 @@ public abstract sealed class SessionEntry
         public List<String> getBlockTypes() {
             return blockTypes;
         }
+
+        /** Ordered text and thinking parts when present; old entries keep only flat content. */
+        public List<TranscriptTextBlock> getContentBlocks() {
+            return contentBlocks;
+        }
     }
+
+    /** One textual part of a transcript entry, without provider-specific metadata. */
+    public record TranscriptTextBlock(String type, String text) {}
 
     /**
      * Structured tool-call record. Process-complete and machine-readable; {@code input} may be

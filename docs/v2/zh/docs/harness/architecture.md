@@ -56,6 +56,8 @@ Harness 在构建期按固定顺序串起所有内置 middleware。你通过 `.m
 - **跨调用状态** —— 每次 `call()` 结束自动写盘、下次自动加载：存在 `AgentStateStore`（默认 `~/.agentscope/state/<agentId>/`，按 `(userId, sessionId)` 寻址）里的 `AgentState` 运行时快照、`sessions/<sessionId>.log.jsonl` 的永不压缩对话日志、子任务记录、沙箱元数据。
 - **长期记忆** —— 跨 session 累积：`memory/YYYY-MM-DD.md` 只追加；后台节流任务把它周期合并到 `MEMORY.md`；`MEMORY.md` 每轮推理被注入 system prompt。
 
+包含思考文本的新会话日志条目保留原有的扁平 `content`，并新增可选的有序 `contentBlocks` 数组。每一项包含 `type`（`thinking` 或 `text`）和 `text`。旧条目仍可读取，但无法从中还原思考与回答的边界。
+
 三个值得记住的规律：
 
 - system prompt 每轮重新拼，所以你改 `AGENTS.md` 或 `MEMORY.md` 立刻生效，不需要重启。

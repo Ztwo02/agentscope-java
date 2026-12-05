@@ -239,7 +239,8 @@ public class SessionTranscriptWriter {
             blocks = List.of();
         }
 
-        List<String> textParts = new ArrayList<>();
+        List<SessionEntry.TranscriptTextBlock> textParts = new ArrayList<>();
+        boolean hasThinking = false;
         List<String> allBlockTypes = new ArrayList<>();
         List<ToolUseBlock> toolUses = new ArrayList<>();
         List<ToolResultBlock> toolResults = new ArrayList<>();
@@ -249,12 +250,13 @@ public class SessionTranscriptWriter {
             if (block instanceof TextBlock tb) {
                 String text = tb.getText();
                 if (text != null && !text.isBlank()) {
-                    textParts.add(text);
+                    textParts.add(new SessionEntry.TranscriptTextBlock("text", text));
                 }
             } else if (block instanceof ThinkingBlock th) {
                 String thinking = th.getThinking();
                 if (thinking != null && !thinking.isBlank()) {
-                    textParts.add(thinking);
+                    textParts.add(new SessionEntry.TranscriptTextBlock("thinking", thinking));
+                    hasThinking = true;
                 }
             } else if (block instanceof ToolUseBlock tu) {
                 toolUses.add(tu);
@@ -270,11 +272,21 @@ public class SessionTranscriptWriter {
         if (hasText || (!hasTools && !allBlockTypes.isEmpty())) {
             // Text message, or A7 placeholder when only non-renderable blocks exist.
             String entryId = msgId != null ? msgId : null;
-            String content = hasText ? String.join("\n", textParts) : "";
+            String content =
+                    textParts.stream()
+                            .map(SessionEntry.TranscriptTextBlock::text)
+                            .collect(Collectors.joining("\n"));
             List<String> blockTypes = hasText ? null : List.copyOf(allBlockTypes);
             SessionEntry.MessageEntry message =
                     new SessionEntry.MessageEntry(
-                            entryId, lastParent, null, role, content, null, blockTypes);
+                            entryId,
+                            lastParent,
+                            null,
+                            role,
+                            content,
+                            null,
+                            blockTypes,
+                            hasThinking ? textParts : null);
             out.add(message);
             lastParent = message.getId();
         } else if (!hasTools && allBlockTypes.isEmpty()) {
